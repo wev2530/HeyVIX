@@ -1,21 +1,25 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("com.google.gms.google-services")
 }
 
-import java.io.File
-
-val runNumber: Int =
+val runNumber =
     System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 
-val keystorePath: String? = System.getenv("VIX_KEYSTORE_PATH")
-val keystorePassword: String? = System.getenv("VIX_KEYSTORE_PASSWORD")
+val keystorePath = System.getenv("VIX_KEYSTORE_PATH")
+val keystorePassword = System.getenv("VIX_KEYSTORE_PASSWORD")
+val keyPassword = System.getenv("VIX_KEY_PASSWORD")
 
-val useVixKey: Boolean =
-    !keystorePath.isNullOrBlank() &&
+val releaseKeystore = keystorePath?.let { File(it) }
+
+val hasReleaseKey =
+    releaseKeystore != null &&
+    releaseKeystore.exists() &&
     !keystorePassword.isNullOrBlank() &&
-    File(keystorePath).exists()
+    !keyPassword.isNullOrBlank()
 
 android {
     namespace = "com.vix.heyvix"
@@ -30,20 +34,24 @@ android {
     }
 
     signingConfigs {
-        if (useVixKey) {
-            create("vix") {
-                storeFile = File(keystorePath!!)
+        if (hasReleaseKey) {
+            create("vixRelease") {
+                storeFile = releaseKeystore!!
                 storePassword = keystorePassword
                 keyAlias = "vix"
-                keyPassword = keystorePassword
+                keyPassword = keyPassword
             }
         }
     }
 
     buildTypes {
-        getByName("debug") {
-            if (useVixKey) {
-                signingConfig = signingConfigs.getByName("vix")
+        getByName("debug")
+
+        getByName("release") {
+            isMinifyEnabled = false
+
+            if (hasReleaseKey) {
+                signingConfig = signingConfigs.getByName("vixRelease")
             }
         }
     }

@@ -1,4 +1,4 @@
-name: Build Hey VIX APK
+name: Build VIX APK
 
 on:
   push:
@@ -16,6 +16,11 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
+    env:
+      VIX_KEYSTORE_PATH: ${{ github.workspace }}/vix-release.jks
+      VIX_KEYSTORE_PASSWORD: ${{ secrets.VIX_KEYSTORE_PASSWORD }}
+      VIX_KEY_PASSWORD: ${{ secrets.VIX_KEY_PASSWORD }}
 
     steps:
       - name: Get project
@@ -37,16 +42,37 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
-        run: gradle assembleDebug
+      - name: Restore persistent signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.VIX_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || {
+            echo "Missing VIX_KEYSTORE_BASE64 secret"
+            exit 1
+          }
 
-      - name: Name the APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk VIX.apk
+          test -n "$VIX_KEYSTORE_PASSWORD" || {
+            echo "Missing VIX_KEYSTORE_PASSWORD secret"
+            exit 1
+          }
+
+          test -n "$VIX_KEY_PASSWORD" || {
+            echo "Missing VIX_KEY_PASSWORD secret"
+            exit 1
+          }
+
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$VIX_KEYSTORE_PATH"
+
+      - name: Build signed release APK
+        run: gradle assembleRelease
+
+      - name: Name APK
+        run: cp app/build/outputs/apk/release/app-release.apk VIX.apk
 
       - name: Save APK
         uses: actions/upload-artifact@v4
         with:
-          name: Hey-VIX-APK
+          name: VIX-APK
           path: VIX.apk
 
       - name: Publish release

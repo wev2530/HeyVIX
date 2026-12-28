@@ -1,0 +1,56 @@
+
+name: Generate VIX Signing Key
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Generate permanent signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          STORE_PASS=$(openssl rand -hex 24)
+          KEY_PASS=$(openssl rand -hex 24)
+
+          mkdir -p signing
+
+          keytool -genkeypair \
+            -keystore signing/vix-release.jks \
+            -alias vix \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass "$STORE_PASS" \
+            -keypass "$KEY_PASS" \
+            -dname "CN=VIX, OU=Android, O=VIX, L=Nigeria, C=NG"
+
+          base64 -w 0 signing/vix-release.jks > signing/VIX_KEYSTORE_BASE64.txt
+
+          cat > signing/VIX_CREDENTIALS.txt <<EOF
+          VIX_KEYSTORE_PASSWORD=$STORE_PASS
+          VIX_KEY_PASSWORD=$KEY_PASS
+          KEY_ALIAS=vix
+          EOF
+
+      - name: Package signing files
+        run: |
+          cd signing
+          zip -j ../VIX-SIGNING-KEY.zip \
+            vix-release.jks \
+            VIX_KEYSTORE_BASE64.txt \
+            VIX_CREDENTIALS.txt
+
+      - name: Upload temporary signing artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VIX-SIGNING-KEY
+          path: VIX-SIGNING-KEY.zip
+          retention-days: 1
