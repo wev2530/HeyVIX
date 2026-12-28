@@ -1,23 +1,21 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.google.gms.google-services")
 }
 
-// Each GitHub build gets its own number (the same number as the release tag v1.0.N).
-val runNumber: Int = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+import java.io.File
 
-// The fixed VIX signing key (restored by build.yml from the GitHub secrets).
+val runNumber: Int =
+    System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+
 val keystorePath: String? = System.getenv("VIX_KEYSTORE_PATH")
 val keystorePassword: String? = System.getenv("VIX_KEYSTORE_PASSWORD")
+
 val useVixKey: Boolean =
     !keystorePath.isNullOrBlank() &&
-        !keystorePassword.isNullOrBlank() &&
-        File(keystorePath).exists()
-
-println(
-    if (useVixKey) "VIX signing: using the fixed VIX key."
-    else "VIX signing: NO fixed key found, using a random debug key."
-)
+    !keystorePassword.isNullOrBlank() &&
+    File(keystorePath).exists()
 
 android {
     namespace = "com.vix.heyvix"
@@ -58,4 +56,9 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+dependencies {
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-messaging")
 }

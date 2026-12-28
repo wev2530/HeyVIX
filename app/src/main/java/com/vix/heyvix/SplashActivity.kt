@@ -14,14 +14,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.Toast
 
-/**
- * The first screen when VIX opens: shows the logo for a moment, checks
- * whether a newer build was released, then goes to the app (logged in)
- * or to the login pages (logged out).
- *
- * If a newer build exists, a dialog that cannot be dismissed asks the user
- * to update before going further.
- */
 class SplashActivity : Activity() {
 
     private val backgroundColor = Color.rgb(12, 12, 16)
@@ -37,7 +29,6 @@ class SplashActivity : Activity() {
         proceed()
     }
 
-    // Safety net: never wait more than a few seconds for the update check.
     private val giveUp = Runnable {
         checkFinished = true
         minimumTimePassed = true
@@ -59,6 +50,7 @@ class SplashActivity : Activity() {
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
             contentDescription = "VIX logo"
+
             startAnimation(
                 AlphaAnimation(0f, 1f).apply {
                     duration = 600
@@ -74,8 +66,13 @@ class SplashActivity : Activity() {
 
         setContentView(root)
 
+        // Push registration works even when the user is signed out.
+        VixPush.initialize(this)
+        VixPush.requestPermission(this)
+
         UpdateChecker.check(this) { found ->
             if (routed) return@check
+
             update = found
             checkFinished = true
             proceed()
@@ -85,7 +82,6 @@ class SplashActivity : Activity() {
         handler.postDelayed(giveUp, 4500)
     }
 
-    /** Goes on once the logo has been shown long enough and the check is done. */
     private fun proceed() {
         if (routed || isFinishing || isDestroyed) return
         if (!minimumTimePassed || !checkFinished) return
@@ -94,6 +90,7 @@ class SplashActivity : Activity() {
         handler.removeCallbacks(giveUp)
 
         val found = update
+
         if (found != null) {
             showUpdateDialog(found)
         } else {
@@ -106,8 +103,8 @@ class SplashActivity : Activity() {
             .setTitle("Update available")
             .setMessage(
                 "A new version of VIX is ready (${found.name}).\n\n" +
-                    "Please update to continue. When the download finishes, open it " +
-                    "and tap Update. Your account and chats stay as they are."
+                    "Please update to continue. When the download finishes, " +
+                    "open it and tap Update. Your account and chats stay as they are."
             )
             .setCancelable(false)
             .setPositiveButton("Update", null)
@@ -116,7 +113,6 @@ class SplashActivity : Activity() {
         dialog.setCanceledOnTouchOutside(false)
         dialog.show()
 
-        // Replace the click so the dialog stays open after tapping Update.
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             openDownload()
         }
@@ -124,8 +120,13 @@ class SplashActivity : Activity() {
 
     private fun openDownload() {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(UpdateChecker.APK_URL)))
-        } catch (e: Exception) {
+            startActivity(
+                Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse(UpdateChecker.APK_URL)
+                )
+            )
+        } catch (_: Exception) {
             Toast.makeText(
                 this,
                 "I couldn't open the browser to download the update.",
@@ -140,6 +141,7 @@ class SplashActivity : Activity() {
         } else {
             AuthActivity::class.java
         }
+
         startActivity(Intent(this, target))
         finish()
     }

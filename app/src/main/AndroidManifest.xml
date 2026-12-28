@@ -33,46 +33,37 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false">
 
-        <!-- First screen: logo, then login pages or the app. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="vix_announcements" />
+
         <activity
             android:name=".SplashActivity"
             android:exported="true"
             android:noHistory="true">
-
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-
         </activity>
 
-        <!-- Welcome, log in, sign up and forgot password pages.
-             Also catches vix://auth, the link that brings the user back
-             from Google sign-in in the browser. -->
         <activity
             android:name=".AuthActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
-
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="vix"
-                    android:host="auth" />
+                <data android:scheme="vix" android:host="auth" />
             </intent-filter>
-
         </activity>
 
-        <!-- Profile page: all the settings. -->
         <activity
             android:name=".ProfileActivity"
             android:exported="false" />
 
-        <!-- Invisible screen that asks for contacts and phone permission,
-             then makes the call VIX was asked to make. -->
         <activity
             android:name=".PermissionActivity"
             android:exported="false"
@@ -84,15 +75,19 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
-
-            <!-- Many phones only list apps that can handle ASSIST in the
-                 "Digital assistant app" picker. -->
             <intent-filter>
                 <action android:name="android.intent.action.ASSIST" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-
         </activity>
+
+        <service
+            android:name=".VixMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
         <service
             android:name=".ScreenCaptureService"
@@ -121,8 +116,6 @@
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION" />
 
-        <!-- Declared like the Android voice interaction sample:
-             exported, with the RecognitionService filter and meta-data. -->
         <service
             android:name=".VixRecognitionService"
             android:exported="true">
@@ -135,8 +128,6 @@
                 android:resource="@xml/vix_recognition" />
         </service>
 
-        <!-- Hold either volume button 0.5 s to open the VIX overlay.
-             The user turns this on in Settings > Accessibility. -->
         <service
             android:name=".VixVolumeService"
             android:exported="true"
@@ -151,5 +142,4 @@
         </service>
 
     </application>
-
 </manifest>

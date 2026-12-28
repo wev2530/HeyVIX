@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "817403201183",
+    "project_id": "vix-notifications",
+    "storage_bucket": "vix-notifications.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:817403201183:android:9658d3570e29079ed6c4aa",
+        "android_client_info": {
+          "package_name": "com.vix.heyvix"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC40XjXV0M5SEb9g-dRekjGBfmC60M7pAs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
