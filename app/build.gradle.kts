@@ -10,16 +10,16 @@ val runNumber =
     System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 
 val keystorePath = System.getenv("VIX_KEYSTORE_PATH")
-val keystorePassword = System.getenv("VIX_KEYSTORE_PASSWORD")
-val keyPassword = System.getenv("VIX_KEY_PASSWORD")
+val signingStorePassword = System.getenv("VIX_KEYSTORE_PASSWORD")
+val signingKeyPassword = System.getenv("VIX_KEY_PASSWORD")
 
 val releaseKeystore = keystorePath?.let { File(it) }
 
 val hasReleaseKey =
     releaseKeystore != null &&
     releaseKeystore.exists() &&
-    !keystorePassword.isNullOrBlank() &&
-    !keyPassword.isNullOrBlank()
+    !signingStorePassword.isNullOrBlank() &&
+    !signingKeyPassword.isNullOrBlank()
 
 android {
     namespace = "com.vix.heyvix"
@@ -37,9 +37,9 @@ android {
         if (hasReleaseKey) {
             create("vixRelease") {
                 storeFile = releaseKeystore!!
-                storePassword = keystorePassword
+                storePassword = signingStorePassword
                 keyAlias = "vix"
-                keyPassword = keyPassword
+                keyPassword = signingKeyPassword
             }
         }
     }
@@ -52,6 +52,10 @@ android {
 
             if (hasReleaseKey) {
                 signingConfig = signingConfigs.getByName("vixRelease")
+            } else {
+                throw GradleException(
+                    "Permanent VIX release signing credentials are missing."
+                )
             }
         }
     }
