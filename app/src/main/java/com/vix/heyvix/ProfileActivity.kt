@@ -277,6 +277,12 @@ class ProfileActivity : Activity() {
 
         // ---------- Account ----------
         addSection("Account")
+        addRow(
+    "Admin Dashboard",
+    "Manage VIX and its users"
+) {
+    startActivity(Intent(this, AdminActivity::class.java))
+}
 
         addRow("Email", email.ifBlank { "Not available" })
         addRow("App version", appVersionName())
