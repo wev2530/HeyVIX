@@ -3,9 +3,11 @@ package com.vix.heyvix
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -191,6 +193,32 @@ class AdminActivity : Activity() {
             topMargin = dp(12)
         })
 
+        // ADMIN TOOLS
+
+        body.addView(sectionTitle("ADMIN TOOLS"))
+
+        val updateButton = Button(this).apply {
+            text = "Check for VIX updates"
+            isAllCaps = false
+            setTextColor(white)
+            background = rounded(panel, 12)
+            setOnClickListener { checkForUpdates() }
+        }
+
+        body.addView(updateButton, LinearLayout.LayoutParams(-1, dp(50)).apply {
+            bottomMargin = dp(10)
+        })
+
+        val notificationButton = Button(this).apply {
+            text = "Send notifications"
+            isAllCaps = false
+            setTextColor(white)
+            background = rounded(red, 12)
+            setOnClickListener { showSendNotificationDialog() }
+        }
+
+        body.addView(notificationButton, LinearLayout.LayoutParams(-1, dp(50)))
+
         body.addView(sectionTitle("RECENT ANNOUNCEMENTS"))
 
         announcementsBox = LinearLayout(this).apply {
@@ -200,6 +228,209 @@ class AdminActivity : Activity() {
         body.addView(announcementsBox)
 
         setContentView(root)
+    }
+
+    private fun checkForUpdates() {
+        Toast.makeText(
+            this,
+            "Checking GitHub for updates...",
+            Toast.LENGTH_SHORT
+        ).show()
+
+        UpdateChecker.check(this) { update ->
+            if (isFinishing || isDestroyed) return@check
+
+            if (update == null) {
+                AlertDialog.Builder(this)
+                    .setTitle("VIX update checker")
+                    .setMessage(
+                        "No newer release was found, or GitHub could not be reached. Try again when your connection is stable."
+                    )
+                    .setPositiveButton("Check again") { _, _ ->
+                        checkForUpdates()
+                    }
+                    .setNegativeButton("Close", null)
+                    .show()
+            } else {
+                AlertDialog.Builder(this)
+                    .setTitle("VIX update available")
+                    .setMessage(
+                        "A newer VIX release is available:\n\n" +
+                            "${update.name}\nBuild ${update.latest}\n\n" +
+                            "Would you like to download it?"
+                    )
+                    .setPositiveButton("Download") { _, _ ->
+                        try {
+                            startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(UpdateChecker.APK_URL)
+                                )
+                            )
+                        } catch (_: Exception) {
+                            Toast.makeText(
+                                this,
+                                "Could not open the download link.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                    .setNegativeButton("Later", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun showSendNotificationDialog() {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+
+        val titleInput = EditText(this).apply {
+            hint = "Notification title"
+            setSingleLine(true)
+            setTextColor(white)
+            setHintTextColor(muted)
+        }
+
+        val messageInput = EditText(this).apply {
+            hint = "Write your notification message"
+            minLines = 3
+            maxLines = 6
+            gravity = Gravity.TOP
+            setTextColor(white)
+            setHintTextColor(muted)
+        }
+
+        form.addView(titleInput, LinearLayout.LayoutParams(-1, -2))
+
+        form.addView(messageInput, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(10)
+        })
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Send notification to VIX users")
+            .setView(form)
+            .setPositiveButton("Send", null)
+            .setNegativeButton("Cancel", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener {
+
+                    val title = titleInput.text.toString().trim()
+                    val message = messageInput.text.toString().trim()
+
+                    if (title.isBlank() || message.isBlank()) {
+                        Toast.makeText(
+                            this,
+                            "Enter both a title and a message.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        return@setOnClickListener
+                    }
+
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).text = "Sending..."
+
+                    executor.execute {
+                        val token = SupabaseAuth.accessToken(this)
+
+                        val result = if (token == null) {
+                            ApiResult(401, "Session expired", "")
+                        } else {
+                            val payload = JSONObject()
+                                .put("action", "broadcast")
+                                .put("title", title)
+                                .put("message", message)
+
+                            api(
+                                "POST",
+                                "/functions/v1/vix-push",
+                                token,
+                                extraHeaders = mapOf(
+                                    "Content-Type" to "application/json"
+                                ),
+                                body = payload.toString()
+                            )
+                        }
+
+                        handler.post {
+                            if (isFinishing || isDestroyed) return@post
+
+                            if (result.first in 200..299) {
+                                val response = try {
+                                    JSONObject(result.second)
+                                } catch (_: Exception) {
+                                    JSONObject()
+                                }
+
+                                val sent = response.optInt("sent", 0)
+                                val failed = response.optInt("failed", 0)
+                                val saved = response.optBoolean(
+                                    "announcement_saved",
+                                    false
+                                )
+
+                                if (saved || response.optBoolean("success", false)) {
+                                    dialog.dismiss()
+
+                                    AlertDialog.Builder(this)
+                                        .setTitle("Notification request completed")
+                                        .setMessage(
+                                            "Announcement saved: Yes\n" +
+                                                "Notifications sent: $sent\n" +
+                                                "Failed: $failed"
+                                        )
+                                        .setPositiveButton("OK", null)
+                                        .show()
+
+                                    refreshDashboard()
+                                } else {
+                                    dialog.getButton(
+                                        AlertDialog.BUTTON_POSITIVE
+                                    ).isEnabled = true
+
+                                    dialog.getButton(
+                                        AlertDialog.BUTTON_POSITIVE
+                                    ).text = "Send"
+
+                                    Toast.makeText(
+                                        this,
+                                        "The server did not confirm the notification.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            } else {
+                                dialog.getButton(
+                                    AlertDialog.BUTTON_POSITIVE
+                                ).isEnabled = true
+
+                                dialog.getButton(
+                                    AlertDialog.BUTTON_POSITIVE
+                                ).text = "Send"
+
+                                val detail = try {
+                                    JSONObject(result.second)
+                                        .optString("error", result.second)
+                                } catch (_: Exception) {
+                                    result.second
+                                }
+
+                                Toast.makeText(
+                                    this,
+                                    "Send failed: ${detail.take(180)}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    }
+                }
+        }
+
+        dialog.show()
     }
 
     private fun addStat(parent: LinearLayout, label: String): TextView {
@@ -245,10 +476,25 @@ class AdminActivity : Activity() {
                 return@execute
             }
 
-            val users = countRows("/rest/v1/profiles?select=id", token)
-            val admins = countRows("/rest/v1/user_roles?select=user_id&role=eq.admin", token)
-            val devices = countRows("/rest/v1/vix_push_tokens?select=token", token)
-            val announcements = countRows("/rest/v1/announcements?select=id", token)
+            val users = countRows(
+                "/rest/v1/profiles?select=id",
+                token
+            )
+
+            val admins = countRows(
+                "/rest/v1/user_roles?select=user_id&role=eq.admin",
+                token
+            )
+
+            val devices = countRows(
+                "/rest/v1/vix_push_tokens?select=token",
+                token
+            )
+
+            val announcements = countRows(
+                "/rest/v1/announcements?select=id",
+                token
+            )
 
             val announcementResult = api(
                 "GET",
@@ -283,9 +529,9 @@ class AdminActivity : Activity() {
 
         if (result.first !in 200..299) return "Unavailable"
 
-        val count = Regex("(?i)content-range:\\s*[^/]*/(\\d+|\\*)")
-            .find(result.third)
-            ?.groupValues?.getOrNull(1)
+        val count = Regex(
+            "(?i)content-range:\\s*[^/]*/(\\d+|\\*)"
+        ).find(result.third)?.groupValues?.getOrNull(1)
 
         return count?.takeIf { it != "*" } ?: "Unavailable"
     }
@@ -360,8 +606,10 @@ class AdminActivity : Activity() {
         path: String,
         token: String,
         extraHeaders: Map<String, String> = emptyMap(),
-        head: Boolean = false
+        head: Boolean = false,
+        body: String? = null
     ): ApiResult {
+
         val connection = URL(SupabaseConfig.URL + path)
             .openConnection() as HttpURLConnection
 
@@ -380,10 +628,23 @@ class AdminActivity : Activity() {
                 "Bearer $token"
             )
 
-            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty(
+                "Accept",
+                "application/json"
+            )
 
             extraHeaders.forEach { (key, value) ->
                 connection.setRequestProperty(key, value)
+            }
+
+            if (body != null) {
+                connection.doOutput = true
+
+                connection.outputStream.use { output ->
+                    output.write(
+                        body.toByteArray(StandardCharsets.UTF_8)
+                    )
+                }
             }
 
             val code = connection.responseCode
@@ -397,17 +658,25 @@ class AdminActivity : Activity() {
                     connection.errorStream
                 }
 
-                stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                stream?.bufferedReader()?.use {
+                    it.readText()
+                }.orEmpty()
             }
 
             val headers = connection.headerFields.entries
                 .filter { it.key != null }
-                .joinToString("\n") { "${it.key}: ${it.value.joinToString()}" }
+                .joinToString("\n") {
+                    "${it.key}: ${it.value.joinToString()}"
+                }
 
             ApiResult(code, response, headers)
 
         } catch (e: Exception) {
-            ApiResult(0, e.message ?: "Network error", "")
+            ApiResult(
+                0,
+                e.message ?: "Network error",
+                ""
+            )
         } finally {
             connection.disconnect()
         }
