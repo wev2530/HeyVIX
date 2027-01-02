@@ -157,6 +157,8 @@ class MainActivity : Activity() {
             startActivity(Intent(this, AuthActivity::class.java))
             finish()
             return
+            // Register this device for VIX push notifications after login.
+        VixPush.initialize(this)
         }
 
         window.statusBarColor = backgroundColor
@@ -535,6 +537,23 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(matchParent, wrapContent).apply {
                 topMargin = dp(8)
             }
+        )
+                // Report a bug row
+        drawerPanel.addView(
+            TextView(this).apply {
+                text = "🐞   Report a bug"
+                textSize = 17f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(redColor)
+                setPadding(dp(12), dp(16), dp(12), dp(16))
+                setOnClickListener {
+                    closeDrawer()
+                    startActivity(
+                        Intent(this@MainActivity, BugReportActivity::class.java)
+                    )
+                }
+            },
+            LinearLayout.LayoutParams(matchParent, wrapContent)
         )
 
         drawerPanel.addView(
