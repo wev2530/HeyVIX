@@ -1,3 +1,4 @@
+
 package com.vix.heyvix
 
 import android.app.NotificationChannel
@@ -27,10 +28,10 @@ class VixMessagingService : FirebaseMessagingService() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "VIX Announcements",
+                    "VIX Notifications",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "Important announcements from VIX"
+                    description = "Announcements and important VIX updates"
                 }
 
                 val manager =
@@ -46,12 +47,12 @@ class VixMessagingService : FirebaseMessagingService() {
 
             executor.execute {
                 try {
-                    val url = URL(
-                        SupabaseConfig.URL + "/functions/v1/vix-push"
-                    )
+                    val accessToken =
+                        SupabaseAuth.accessToken(appContext) ?: return@execute
 
-                    val connection =
-                        url.openConnection() as HttpURLConnection
+                    val connection = URL(
+                        SupabaseConfig.URL + "/functions/v1/vix-push"
+                    ).openConnection() as HttpURLConnection
 
                     try {
                         connection.requestMethod = "POST"
@@ -63,10 +64,13 @@ class VixMessagingService : FirebaseMessagingService() {
                             "Content-Type",
                             "application/json"
                         )
-
                         connection.setRequestProperty(
                             "apikey",
                             SupabaseConfig.PUBLISHABLE_KEY
+                        )
+                        connection.setRequestProperty(
+                            "Authorization",
+                            "Bearer $accessToken"
                         )
 
                         val body = JSONObject()
@@ -77,9 +81,7 @@ class VixMessagingService : FirebaseMessagingService() {
                             .toString()
 
                         connection.outputStream.use {
-                            it.write(
-                                body.toByteArray(StandardCharsets.UTF_8)
-                            )
+                            it.write(body.toByteArray(StandardCharsets.UTF_8))
                         }
 
                         connection.responseCode
@@ -87,7 +89,7 @@ class VixMessagingService : FirebaseMessagingService() {
                         connection.disconnect()
                     }
                 } catch (_: Exception) {
-                    // The next token refresh or app launch can retry.
+                    // A later app launch or token refresh can retry.
                 }
             }
         }
@@ -103,22 +105,32 @@ class VixMessagingService : FirebaseMessagingService() {
 
         val title = message.notification?.title
             ?: message.data["title"]
-            ?: "VIX Announcement"
+            ?: "VIX Notification"
 
         val body = message.notification?.body
             ?: message.data["message"]
-            ?: "You have a new announcement."
+            ?: "You have a new VIX notification."
 
         createChannel(this)
 
-        val intent = Intent(this, SplashActivity::class.java).apply {
+        val isBugReport =
+            message.data["type"] == "vix_bug_report"
+
+        val intent = Intent(
+            this,
+            SplashActivity::class.java
+        ).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
+
+            if (isBugReport) {
+                putExtra("open_admin_reports", true)
+            }
         }
 
         val pendingIntent = PendingIntent.getActivity(
             this,
-            1001,
+            if (isBugReport) 1002 else 1001,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or
                 PendingIntent.FLAG_IMMUTABLE
